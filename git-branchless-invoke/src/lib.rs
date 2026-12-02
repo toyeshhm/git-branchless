@@ -165,6 +165,50 @@ support repositories with this configuration option enabled.",
     Ok(None)
 }
 
+/// libgit2 can't read some index extensions, such as the split index (`link`)
+/// or the sparse index (`sdir`), so report them instead of crashing. See
+/// https://github.com/arxanas/git-branchless/issues/815
+fn check_unsupported_index_extension(
+    effects: &Effects,
+    err: &eyre::Report,
+) -> eyre::Result<Option<ExitCode>> {
+    let extension = err.chain().find_map(|err| {
+        let err = err.downcast_ref::<git2::Error>()?;
+        if err.class() != git2::ErrorClass::Index {
+            return None;
+        }
+        err.message()
+            .strip_prefix("unsupported mandatory extension: ")
+    });
+    let extension = match extension {
+        Some(extension) => extension,
+        None => return Ok(None),
+    };
+
+    writeln!(
+        effects.get_output_stream(),
+        "\
+{error}
+
+See https://github.com/arxanas/git-branchless/issues/815 for more information.
+
+Here are some options:
+
+- To disable the split index ('link'), run: git config core.splitIndex false && git update-index --no-split-index
+- To disable the sparse index ('sdir'), run: git sparse-checkout reapply --no-sparse-index",
+        error = effects.get_glyphs().render(StyledString::styled(
+            format!(
+                "\
+Error: the Git index in this repository uses the extension {extension}, which is
+not supported. Due to upstream libgit2 limitations, git-branchless does not
+support the split index or the sparse index."
+            ),
+            BaseColor::Red.light()
+        ))?,
+    )?;
+    Ok(Some(ExitCode(1)))
+}
+
 /// Wrapper function for `main` to ensure that `Drop` is called for local
 /// variables, since `std::process::exit` will skip them. You probably want to
 /// call `invoke_subcommand_main` instead.
@@ -222,10 +266,17 @@ pub fn do_main_and_drop_locals<T: Parser>(
     }
 
     let ctx = CommandContext {
-        effects,
+        effects: effects.clone(),
         git_run_info,
     };
-    let exit_code = match f(ctx, command_args)? {
+    let result = match f(ctx, command_args) {
+        Ok(result) => result,
+        Err(err) => match check_unsupported_index_extension(&effects, &err)? {
+            Some(exit_code) => Err(exit_code),
+            None => return Err(err),
+        },
+    };
+    let exit_code = match result {
         Ok(()) => 0,
         Err(ExitCode(exit_code)) => {
             let exit_code: i32 = exit_code.try_into()?;

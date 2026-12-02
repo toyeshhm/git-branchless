@@ -136,6 +136,41 @@ fn test_sparse_checkout() -> eyre::Result<()> {
     Ok(())
 }
 
+#[test]
+fn test_unsupported_index_extension() -> eyre::Result<()> {
+    let git = make_git()?;
+    git.init_repo()?;
+    git.commit_file("test1", 1)?;
+
+    git.run(&["update-index", "--split-index"])?;
+    git.write_file_txt("test1", "new contents\n")?;
+
+    {
+        let (stdout, _stderr) = git.branchless_with_options(
+            "amend",
+            &[],
+            &GitRunOptions {
+                expected_exit_code: 1,
+                ..Default::default()
+            },
+        )?;
+        insta::assert_snapshot!(stdout, @"
+        Error: the Git index in this repository uses the extension 'link', which is
+        not supported. Due to upstream libgit2 limitations, git-branchless does not
+        support the split index or the sparse index.
+
+        See https://github.com/arxanas/git-branchless/issues/815 for more information.
+
+        Here are some options:
+
+        - To disable the split index ('link'), run: git config core.splitIndex false && git update-index --no-split-index
+        - To disable the sparse index ('sdir'), run: git sparse-checkout reapply --no-sparse-index
+        ");
+    }
+
+    Ok(())
+}
+
 /// The Git index v4 format is supported as of libgit2 v1.8.0: https://github.com/arxanas/git-branchless/issues/894#issuecomment-2044059209
 /// libgit2 v1.8.0 was bundled into git2 v0.19.0: https://github.com/arxanas/git-branchless/issues/894#issuecomment-2270760735
 ///

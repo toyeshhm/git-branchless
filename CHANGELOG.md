@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - (#498): revset expressions now accept `#` in branch names (e.g. `stack(mr/1229#crc)`).
+- (#815): Commands no longer crash when the index uses the split index or sparse index extensions, which libgit2 can't read. They now print an error explaining how to disable them.
 - (#1455): `git checkout --orphan` no longer crashes the `reference-transaction` hook.
 - (#1629): `git test` no longer fails to create its results directory when the test command contains characters that are invalid in a path on Windows (such as `|`, `<`, `>`, `:`, `*`, `?`, `"`, or `\`).
 
