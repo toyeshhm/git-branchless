@@ -6785,3 +6785,57 @@ fn test_worktree_rebase_in_memory() -> eyre::Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn test_move_keeps_originally_empty_commit() -> eyre::Result<()> {
+    let git = make_git()?;
+
+    if !git.supports_reference_transactions()? {
+        return Ok(());
+    }
+    git.init_repo()?;
+    git.detach_head()?;
+    let test1_oid = git.commit_file("test1", 1)?;
+    git.run(&["commit", "--allow-empty", "-m", "empty commit"])?;
+    git.run(&["checkout", "master"])?;
+    git.commit_file("test2", 2)?;
+
+    // --on-disk
+    {
+        let git = git.duplicate_repo()?;
+        git.branchless(
+            "move",
+            &["--on-disk", "-s", &test1_oid.to_string(), "-d", "master"],
+        )?;
+
+        let stdout = git.smartlog()?;
+        insta::assert_snapshot!(stdout, @"
+        :
+        @ fe65c1f (> master) create test2.txt
+        |
+        o 0770943 create test1.txt
+        |
+        o 2b5615b empty commit
+        ");
+    }
+
+    // --in-memory
+    {
+        git.branchless(
+            "move",
+            &["--in-memory", "-s", &test1_oid.to_string(), "-d", "master"],
+        )?;
+
+        let stdout = git.smartlog()?;
+        insta::assert_snapshot!(stdout, @"
+        :
+        @ fe65c1f (> master) create test2.txt
+        |
+        o 0770943 create test1.txt
+        |
+        o 2b5615b empty commit
+        ");
+    }
+
+    Ok(())
+}

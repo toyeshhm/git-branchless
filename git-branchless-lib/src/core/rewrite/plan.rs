@@ -937,9 +937,12 @@ impl<'a> RebasePlanBuilder<'a> {
                             original_commit_oid,
                             commits_to_apply_oids,
                         });
-                        acc.push(RebaseCommand::DetectEmptyCommit {
-                            commit_oid: current_commit.get_oid(),
-                        });
+                        // Keep commits that were empty to begin with.
+                        if !current_commit.is_empty() {
+                            acc.push(RebaseCommand::DetectEmptyCommit {
+                                commit_oid: current_commit.get_oid(),
+                            });
+                        }
                     }
                 };
             }
